@@ -17,12 +17,12 @@ const T = [
 ];
 
 const WISHES = [
- 'क्रिसमस की हार्दिक शुभकामनाएँ! आपका जीवन खुशियों से भर जाए।',
- 'यह क्रिसमस आपके घर सुख, शांति और ढेर सारा प्यार लाए।',
- 'Merry Christmas! May your home be filled with joy and love.',
- 'Wishing you a magical Christmas and a happy New Year!',
- 'Merry Christmas! Santa aapki har wish poori kare.',
- 'Aapko aur aapki family ko Christmas ki dher saari badhaiyan!'
+ 'Happy Christmas! Wishing you a day full of joy, love and laughter.',
+ 'Merry Christmas and a very Happy New Year!',
+ 'Warmest wishes to you and your family this Christmas.',
+ 'Hope your Christmas is cosy, merry and bright.',
+ 'Sending you lots of love this festive season.',
+ 'Have a cracking Christmas, mate! See you in the New Year.'
 ];
 
 // Card data lives after # in the link
@@ -103,17 +103,17 @@ $('ready').onchange = e => { $('msg').value = e.target.value; render(); };
 ['from', 'to', 'msg'].forEach(id => $(id).oninput = render);
 
 function ready() {
-  if (!current().s) { say('Pehle apna naam likhein.'); $('from').focus(); return false; }
-  if (location.protocol === 'file:') say('Note: website publish hone ke baad hi link doosron ke phone par khulega.');
+  if (!current().s) { say('Please enter your name first.'); $('from').focus(); return false; }
+  if (location.protocol === 'file:') say('The link will only work for others once the website is published.');
   else say('');
   return true;
 }
-const message = () => `${current().s} ne aapko Christmas wish bheji hai 🎄`;
+const message = () => `${current().s} has sent you a Christmas wish 🎄`;
 
 $('wa').onclick = () => ready() && window.open('https://wa.me/?text=' + encodeURIComponent(message() + '\n' + link()), '_blank');
 async function copy() {
-  try { await navigator.clipboard.writeText(link()); say('Link copy ho gaya.'); }
-  catch { prompt('Is link ko copy karein:', link()); }
+  try { await navigator.clipboard.writeText(link()); say('Link copied.'); }
+  catch { prompt('Copy this link:', link()); }
 }
 $('copy').onclick = () => ready() && copy();
 $('share').onclick = () => {
@@ -151,7 +151,7 @@ function renderAll() { if (incoming) draw($('received'), incoming); render(); }
 go('home'); renderAll();
 // Redraw once web fonts arrive
 if (document.fonts) Promise.all([
-  document.fonts.load('60px Mukta', 'क्रिसमस A'), document.fonts.load('100px "Yatra One"')
+  document.fonts.load('60px Mukta', 'Merry Christmas'), document.fonts.load('100px "Yatra One"')
 ]).then(renderAll, renderAll);
 // Opening another wish link in the same tab
 addEventListener('hashchange', () => location.reload());
@@ -171,22 +171,44 @@ addEventListener('resize', fit); fit();
   requestAnimationFrame(fall);
 })();
 
-/* ---------- Music: Jingle Bells (public domain), off by default ---------- */
-let audio, timer, note = 0;
-const tune = [659,659,659,0,659,659,659,0,659,784,523,587,659,0,0,0];
-$('sound').onclick = () => {
-  if (timer) { clearInterval(timer); timer = null; $('sound').textContent = '🔇 Music'; return; }
-  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-  audio.resume();
-  $('sound').textContent = '🔊 Music';
-  timer = setInterval(() => {
-    const f = tune[note++ % tune.length];
-    if (!f) return;
-    const o = audio.createOscillator(), v = audio.createGain();
-    o.frequency.value = f;
-    v.gain.setValueAtTime(0.12, audio.currentTime);
-    v.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25);
+/* ---------- Music: public-domain carols, synthesised bells ---------- */
+let audio, timer, step = 0, muted = false;
+const N = { G4:392, A4:440, B4:494, C5:523, D5:587, E5:659, F5:698, Fs5:740, G5:784 };
+// [note, beats]: Jingle Bells, then We Wish You a Merry Christmas
+const tune = (
+ 'E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 .5 E5 4 ' +
+ 'F5 1 F5 1 F5 1.5 F5 .5 F5 1 E5 1 E5 1 E5 .5 E5 .5 E5 1 D5 1 D5 1 E5 1 D5 2 G5 2 ' +
+ 'G4 1 C5 1 C5 .5 D5 .5 C5 .5 B4 .5 A4 1 A4 1 A4 1 D5 1 D5 .5 E5 .5 D5 .5 C5 .5 B4 1 G4 1 G4 1 ' +
+ 'E5 1 E5 .5 F5 .5 E5 .5 D5 .5 C5 1 A4 1 G4 .5 G4 .5 A4 1 D5 1 B4 1 C5 3'
+).split(' ');
+function bell(freq, len, vol) {
+  [[1, 1], [2, .3], [3, .1]].forEach(([mult, level]) => {
+    const o = audio.createOscillator(), v = audio.createGain(), now = audio.currentTime;
+    o.frequency.value = freq * mult;
+    v.gain.setValueAtTime(0.001, now);
+    v.gain.exponentialRampToValueAtTime(vol * level, now + .02);
+    v.gain.exponentialRampToValueAtTime(0.001, now + len);
     o.connect(v).connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + 0.25);
-  }, 260);
+    o.start(now); o.stop(now + len);
+  });
+}
+function play() {
+  const freq = N[tune[step]], beats = Number(tune[step + 1]);
+  step = (step + 2) % tune.length;
+  bell(freq, beats * .32 + .5, .12);
+  bell(freq / 2, beats * .32 + .3, .04);
+  timer = setTimeout(play, beats * 320);
+}
+function start() {
+  if (timer) return;
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume(); play();
+  $('sound').textContent = '🔊 Music';
+}
+$('sound').onclick = () => {
+  if (!timer) { muted = false; start(); return; }
+  clearTimeout(timer); timer = null; muted = true;
+  $('sound').textContent = '🔇 Music';
 };
+// Phones block autoplay, so music begins on the visitor's first tap
+addEventListener('click', e => { if (!muted && e.target !== $('sound')) start(); });
